@@ -14,12 +14,12 @@ export const metadata: Metadata = {
 }
 
 export default async function ProductsPage() {
-  const { products, error } = await getPublishedProducts()
+  const { products, categories, error } = await getPublishedProducts()
   return (
     <div className="min-h-screen overflow-x-clip bg-[#f3f4f5]">
       <Header />
       <main className="mx-auto w-[92%] max-w-[1360px]">
-        <ProductCatalog products={products} error={error} />
+        <ProductCatalog products={products} categories={categories} error={error} />
       </main>
       <Footer />
     </div>

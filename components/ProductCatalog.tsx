@@ -5,19 +5,16 @@ import { MessageCircle, PackageCheck, ShieldCheck, Store, Truck } from "lucide-r
 import Image from "next/image"
 import { useState } from "react"
 import { primaryButtonClass } from "@/lib/buttonStyles"
-import { PRODUCT_CATEGORIES, formatPrice, type Product } from "@/lib/products"
-
-const categories = ["All", ...PRODUCT_CATEGORIES] as const
-
-type Category = (typeof categories)[number]
+import { formatPrice, type Product } from "@/lib/products"
 
 const orderUrl = (productName: string, imageUrl: string) =>
   `https://wa.me/2347079100046?text=${encodeURIComponent(
     `Hello Lumina Green 360, I want to buy the ${productName}. Please confirm availability.\n\nProduct photo: ${imageUrl}`,
   )}`
 
-export function ProductCatalog({ products, error = null }: { products: Product[]; error?: string | null }) {
-  const [activeCategory, setActiveCategory] = useState<Category>("All")
+export function ProductCatalog({ products, categories, error = null }: { products: Product[]; categories: string[]; error?: string | null }) {
+  const [activeCategory, setActiveCategory] = useState("All")
+  const categoryOptions = ["All", ...categories]
 
   const visibleProducts = products.filter(
     (product) => activeCategory === "All" || product.category === activeCategory,
@@ -50,7 +47,7 @@ export function ProductCatalog({ products, error = null }: { products: Product[]
           role="group"
           aria-label="Filter products by category"
         >
-          {categories.map((category) => {
+          {categoryOptions.map((category) => {
             const selected = category === activeCategory
             return (
               <button

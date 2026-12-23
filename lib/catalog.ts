@@ -3,10 +3,11 @@ import "server-only"
 import { createClient } from "@supabase/supabase-js"
 import { getSupabaseConfig, isSupabaseConfigured } from "@/lib/supabase/config"
 import type { Product } from "@/lib/products"
+import { PRODUCT_CATEGORIES } from "@/lib/products"
 
-export async function getPublishedProducts(): Promise<{ products: Product[]; error: string | null }> {
+export async function getPublishedProducts(): Promise<{ products: Product[]; categories: string[]; error: string | null }> {
   if (!isSupabaseConfigured()) {
-    return { products: [], error: "Our shop is being connected. Please contact us on WhatsApp for products and prices." }
+    return { products: [], categories: [...PRODUCT_CATEGORIES], error: "Our shop is being connected. Please contact us on WhatsApp for products and prices." }
   }
 
   try {
@@ -28,9 +29,17 @@ export async function getPublishedProducts(): Promise<{ products: Product[]; err
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true })
     if (error) throw new Error("Catalog query failed")
-    return { products: (data ?? []) as Product[], error: null }
+    const { data: categoryRows } = await supabase
+      .from("catalog_categories")
+      .select("name")
+      .order("sort_order", { ascending: true })
+      .order("name", { ascending: true })
+    const categories = categoryRows?.length
+      ? categoryRows.map((row) => row.name)
+      : [...PRODUCT_CATEGORIES]
+    return { products: (data ?? []) as Product[], categories, error: null }
   } catch {
     // Never reintroduce deleted products or outdated prices through a hardcoded fallback.
-    return { products: [], error: "We couldn’t load the products right now. Please refresh or contact us on WhatsApp." }
+    return { products: [], categories: [...PRODUCT_CATEGORIES], error: "We couldn’t load the products right now. Please refresh or contact us on WhatsApp." }
   }
 }

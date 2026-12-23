@@ -6,22 +6,22 @@ import { useRouter } from "next/navigation"
 import { useEffect, useState, useTransition } from "react"
 import { useFormStatus } from "react-dom"
 
-import { deleteProductAction, setProductVisibilityAction, signOutAction } from "@/app/admin/actions"
+import { addCategoryAction, deleteProductAction, setProductVisibilityAction, signOutAction } from "@/app/admin/actions"
 import { ProductEditor } from "@/components/admin/ProductEditor"
 import { primaryButtonClass } from "@/lib/buttonStyles"
-import { PRODUCT_CATEGORIES, formatPrice, type Product } from "@/lib/products"
+import { formatPrice, type Product } from "@/lib/products"
 
 const secondaryButton = "rounded-full border border-[#173c2a]/15 bg-white px-4 py-2 text-xs font-semibold transition hover:border-[#248252] hover:bg-[#f8faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#248252] disabled:pointer-events-none disabled:opacity-45"
 const filterClass = "min-h-11 rounded-xl border border-[#173c2a]/15 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#248252] focus:ring-2 focus:ring-[#248252]/15"
 
-type Props = { products: Product[]; email: string; loadError?: string }
+type Props = { products: Product[]; categories: string[]; email: string; loadError?: string }
 
 function SignOutButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus()
   return <button type="submit" disabled={disabled || pending} className={secondaryButton}>{pending ? "Signing out…" : "Sign out"}</button>
 }
 
-export function ProductManager({ products, email, loadError }: Props) {
+export function ProductManager({ products, categories, email, loadError }: Props) {
   const router = useRouter()
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState("All")
@@ -32,6 +32,9 @@ export function ProductManager({ products, email, loadError }: Props) {
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string }>()
   const [pendingAction, setPendingAction] = useState<string>()
+  const [categoryFormOpen, setCategoryFormOpen] = useState(false)
+  const [categoryName, setCategoryName] = useState("")
+  const [categoryBusy, setCategoryBusy] = useState(false)
   const [pending, startTransition] = useTransition()
   const busy = pending || editorBusy
   const editingProduct = products.find((product) => product.id === editor)
@@ -123,8 +126,48 @@ export function ProductManager({ products, email, loadError }: Props) {
           <h1 className="font-display text-[clamp(2.2rem,4vw,3.5rem)] font-semibold leading-tight tracking-[-0.055em]">Your products.</h1>
           <p className="mt-2 text-sm leading-6 text-[#62716a]">A well-kept shop starts here. Add, update and organise your catalogue.</p>
         </div>
-        <button type="button" onClick={() => changeEditor("new")} disabled={busy || Boolean(loadError) || editor === "new"} className={`${primaryButtonClass} px-6 py-3 text-sm`}>Add product</button>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={() => setCategoryFormOpen((open) => !open)} disabled={busy} className={secondaryButton}>Add category</button>
+          <button type="button" onClick={() => changeEditor("new")} disabled={busy || Boolean(loadError) || editor === "new"} className={`${primaryButtonClass} px-6 py-3 text-sm`}>Add product</button>
+        </div>
       </div>
+
+      {categoryFormOpen && (
+        <form
+          className="mb-7 flex flex-wrap items-end gap-3 rounded-2xl border border-[#173c2a]/10 bg-white p-4 sm:p-5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (categoryBusy || !categoryName.trim()) return
+            const data = new FormData()
+            data.set("name", categoryName)
+            setCategoryBusy(true)
+            setMessage(undefined)
+            startTransition(async () => {
+              try {
+                const result = await addCategoryAction({}, data)
+                if (result.error) setMessage({ kind: "error", text: result.error })
+                else {
+                  setMessage({ kind: "success", text: result.success ?? "Category added." })
+                  setCategoryName("")
+                  setCategoryFormOpen(false)
+                  router.refresh()
+                }
+              } catch {
+                setMessage({ kind: "error", text: "Couldn’t add the category. Check your connection and try again." })
+              } finally {
+                setCategoryBusy(false)
+              }
+            })
+          }}
+        >
+          <label className="min-w-60 flex-1">
+            <span className="text-sm font-semibold">Category name</span>
+            <input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Office supplies" className={`${filterClass} mt-2 w-full`} />
+          </label>
+          <button type="submit" disabled={categoryBusy || categoryName.trim().length < 2} className={`${primaryButtonClass} px-5 py-3 text-sm`}>{categoryBusy ? "Adding…" : "Add category"}</button>
+          <button type="button" onClick={() => { setCategoryFormOpen(false); setCategoryName("") }} disabled={categoryBusy} className={secondaryButton}>Cancel</button>
+        </form>
+      )}
 
       {!loadError && <dl className="mb-7 flex flex-wrap gap-x-7 gap-y-3 rounded-2xl border border-[#173c2a]/10 bg-white px-5 py-4 text-sm">
         <div className="flex items-baseline gap-2"><dt className="order-2 text-[#79847e]">Total products</dt><dd className="order-1 font-display text-xl font-semibold">{products.length}</dd></div>
@@ -149,7 +192,7 @@ export function ProductManager({ products, email, loadError }: Props) {
             <h2 id="catalogue-list-heading" className="sr-only">Product catalogue</h2>
             <div className="mb-5 grid gap-3 sm:grid-cols-[minmax(140px,1fr)_auto_auto]">
               <label className="min-w-0"><span className="sr-only">Search products</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products…" className={`${filterClass} w-full`} /></label>
-              <label><span className="sr-only">Filter by category</span><select value={category} onChange={(event) => setCategory(event.target.value)} className={`${filterClass} w-full`}><option value="All">All categories</option>{PRODUCT_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label><span className="sr-only">Filter by category</span><select value={category} onChange={(event) => setCategory(event.target.value)} className={`${filterClass} w-full`}><option value="All">All categories</option>{categories.map((item) => <option key={item}>{item}</option>)}</select></label>
               <label><span className="sr-only">Filter by visibility</span><select value={visibility} onChange={(event) => setVisibility(event.target.value)} className={`${filterClass} w-full`}><option value="All">All statuses</option><option>Published</option><option>Hidden</option></select></label>
             </div>
             <p className="mb-3 text-xs text-[#79847e]">{visibleProducts.length} {visibleProducts.length === 1 ? "product" : "products"}{visibleProducts.length !== products.length ? ` of ${products.length}` : ""} · ordered as shown in the shop</p>
@@ -190,7 +233,7 @@ export function ProductManager({ products, email, loadError }: Props) {
           </section>
 
           {editor && <div className="order-1 min-w-0 lg:order-2">
-            <ProductEditor key={editor} product={editingProduct} nextOrder={nextOrder} onCancel={() => changeEditor(null)} onDirty={() => setDirty(true)} onSavingChange={setEditorBusy} onSaved={(text) => {
+            <ProductEditor key={editor} product={editingProduct} categories={categories} nextOrder={nextOrder} onCancel={() => changeEditor(null)} onDirty={() => setDirty(true)} onSavingChange={setEditorBusy} onSaved={(text) => {
               setEditor(null)
               setDirty(false)
               setMessage({ kind: "success", text })

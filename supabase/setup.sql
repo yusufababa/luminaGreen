@@ -40,6 +40,53 @@ create table if not exists public.products (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+create table if not exists public.catalog_categories (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(btrim(name)) between 2 and 60),
+  sort_order integer not null default 0 check (sort_order between 0 and 1000000),
+  created_at timestamptz not null default now(),
+  constraint catalog_categories_name_unique unique (name)
+);
+create index if not exists catalog_categories_order_idx
+  on public.catalog_categories (sort_order, name);
+alter table public.catalog_categories enable row level security;
+revoke all on public.catalog_categories from public, anon, authenticated;
+grant select on public.catalog_categories to anon;
+grant select, insert, update, delete on public.catalog_categories to authenticated;
+
+alter table public.products drop constraint if exists products_category_check;
+alter table public.products
+  add constraint products_category_check
+  check (char_length(btrim(category)) between 1 and 60);
+
+insert into public.catalog_categories (name, sort_order)
+values
+  ('Cleaning', 0),
+  ('Waste & bins', 10),
+  ('Safety', 20)
+on conflict (name) do nothing;
+
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'catalog_categories' and policyname = 'lumina_public_categories') then
+    create policy lumina_public_categories on public.catalog_categories for select
+      to anon, authenticated using (true);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'catalog_categories' and policyname = 'lumina_admin_insert_categories') then
+    create policy lumina_admin_insert_categories on public.catalog_categories for insert
+      to authenticated with check ((select public.is_catalog_admin()));
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'catalog_categories' and policyname = 'lumina_admin_update_categories') then
+    create policy lumina_admin_update_categories on public.catalog_categories for update
+      to authenticated using ((select public.is_catalog_admin())) with check ((select public.is_catalog_admin()));
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'catalog_categories' and policyname = 'lumina_admin_delete_categories') then
+    create policy lumina_admin_delete_categories on public.catalog_categories for delete
+      to authenticated using ((select public.is_catalog_admin()));
+  end if;
+end;
+$$;
 create index if not exists products_catalog_order_idx on public.products (is_active, sort_order, created_at, id);
 
 create or replace function public.update_product_timestamp()

@@ -3,7 +3,6 @@
 import { randomUUID } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
-import { PRODUCT_CATEGORIES } from "@/lib/products"
 import { isSupabaseConfigured } from "@/lib/supabase/config"
 import { createServerSupabase } from "@/lib/supabase/server"
 
@@ -44,6 +43,36 @@ async function requireAdministrator() {
 function refreshCatalog() {
   revalidatePath("/products")
   revalidatePath("/admin")
+}
+
+export async function addCategoryAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireAdministrator()
+    const name = text(formData, "name")
+    if (name.length < 2 || name.length > 60) {
+      throw new AdminActionError("Use a category name between 2 and 60 characters.")
+    }
+    const { data: existing } = await supabase
+      .from("catalog_categories")
+      .select("id")
+      .ilike("name", name)
+      .maybeSingle()
+    if (existing) throw new AdminActionError("That category already exists.")
+
+    const { data: highest } = await supabase
+      .from("catalog_categories")
+      .select("sort_order")
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    const sortOrder = Math.min(1000000, (highest?.sort_order ?? -1) + 1)
+    const { error } = await supabase.from("catalog_categories").insert({ name, sort_order: sortOrder })
+    if (error) throw new AdminActionError("The category could not be added. Refresh and try again.")
+    refreshCatalog()
+    return { success: `${name} was added as a category.` }
+  } catch (error) {
+    return actionError(error)
+  }
 }
 
 export async function loginAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -100,7 +129,7 @@ export async function saveProductAction(_previous: ActionResult, formData: FormD
     const order = text(formData, "sort_order")
 
     if (name.length < 2 || name.length > 120) throw new AdminActionError("Use a product name between 2 and 120 characters.")
-    if (!(PRODUCT_CATEGORIES as readonly string[]).includes(category)) throw new AdminActionError("Choose a valid product category.")
+    if (category.length < 1 || category.length > 60) throw new AdminActionError("Choose a valid product category.")
     if (!/^\d{1,9}(\.\d{1,2})?$/.test(price)) throw new AdminActionError("Enter a valid naira price with no more than two decimal places.")
     const [whole, fraction = ""] = price.split(".")
     const priceKobo = Number(whole) * 100 + Number(fraction.padEnd(2, "0"))

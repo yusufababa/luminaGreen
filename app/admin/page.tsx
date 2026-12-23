@@ -4,6 +4,7 @@ import { signOutAction } from "@/app/admin/actions"
 import { ProductManager } from "@/components/admin/ProductManager"
 import { getAdminContext } from "@/lib/admin"
 import type { Product } from "@/lib/products"
+import { PRODUCT_CATEGORIES } from "@/lib/products"
 
 export const dynamic = "force-dynamic"
 
@@ -33,5 +34,14 @@ export default async function AdminPage() {
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true })
 
-  return <ProductManager products={(data ?? []) as Product[]} email={context.user.email ?? "Administrator"} loadError={error ? "We couldn’t load your products. Check the Supabase setup and connection, then try again." : undefined} />
+  const { data: categoryRows } = await context.supabase
+    .from("catalog_categories")
+    .select("name")
+    .order("sort_order", { ascending: true })
+    .order("name", { ascending: true })
+  const categories = categoryRows?.length
+    ? categoryRows.map((row) => row.name)
+    : [...PRODUCT_CATEGORIES]
+
+  return <ProductManager products={(data ?? []) as Product[]} categories={categories} email={context.user.email ?? "Administrator"} loadError={error ? "We couldn’t load your products. Check the Supabase setup and connection, then try again." : undefined} />
 }

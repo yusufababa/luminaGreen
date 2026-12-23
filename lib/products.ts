@@ -1,6 +1,6 @@
 export const PRODUCT_CATEGORIES = ["Cleaning", "Waste & bins", "Safety"] as const
 
-export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number]
+export type ProductCategory = string
 
 export type Product = {
   id: string
