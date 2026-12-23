@@ -6,15 +6,15 @@ import { useRouter } from "next/navigation"
 import { useEffect, useState, useTransition } from "react"
 import { useFormStatus } from "react-dom"
 
-import { addCategoryAction, deleteProductAction, setProductVisibilityAction, signOutAction } from "@/app/admin/actions"
+import { addCategoryAction, deleteCategoryAction, deleteProductAction, setProductVisibilityAction, signOutAction, updateCategoryAction } from "@/app/admin/actions"
 import { ProductEditor } from "@/components/admin/ProductEditor"
 import { primaryButtonClass } from "@/lib/buttonStyles"
-import { formatPrice, type Product } from "@/lib/products"
+import { formatPrice, type CatalogCategory, type Product } from "@/lib/products"
 
 const secondaryButton = "rounded-full border border-[#173c2a]/15 bg-white px-4 py-2 text-xs font-semibold transition hover:border-[#248252] hover:bg-[#f8faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#248252] disabled:pointer-events-none disabled:opacity-45"
 const filterClass = "min-h-11 rounded-xl border border-[#173c2a]/15 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#248252] focus:ring-2 focus:ring-[#248252]/15"
 
-type Props = { products: Product[]; categories: string[]; email: string; loadError?: string }
+type Props = { products: Product[]; categories: CatalogCategory[]; email: string; loadError?: string }
 
 function SignOutButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus()
@@ -34,6 +34,8 @@ export function ProductManager({ products, categories, email, loadError }: Props
   const [pendingAction, setPendingAction] = useState<string>()
   const [categoryFormOpen, setCategoryFormOpen] = useState(false)
   const [categoryName, setCategoryName] = useState("")
+  const [categoryEditing, setCategoryEditing] = useState<CatalogCategory | null>(null)
+  const [categoryDeleteId, setCategoryDeleteId] = useState<string | null>(null)
   const [categoryBusy, setCategoryBusy] = useState(false)
   const [pending, startTransition] = useTransition()
   const busy = pending || editorBusy
@@ -133,40 +135,93 @@ export function ProductManager({ products, categories, email, loadError }: Props
       </div>
 
       {categoryFormOpen && (
-        <form
-          className="mb-7 flex flex-wrap items-end gap-3 rounded-2xl border border-[#173c2a]/10 bg-white p-4 sm:p-5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (categoryBusy || !categoryName.trim()) return
-            const data = new FormData()
-            data.set("name", categoryName)
-            setCategoryBusy(true)
-            setMessage(undefined)
-            startTransition(async () => {
-              try {
-                const result = await addCategoryAction({}, data)
-                if (result.error) setMessage({ kind: "error", text: result.error })
-                else {
-                  setMessage({ kind: "success", text: result.success ?? "Category added." })
-                  setCategoryName("")
-                  setCategoryFormOpen(false)
-                  router.refresh()
+        <section className="mb-7 rounded-2xl border border-[#173c2a]/10 bg-white p-4 sm:p-5">
+          <h2 className="font-display text-lg font-semibold">{categoryEditing ? "Edit category" : "Add category"}</h2>
+          <form
+            className="mt-3 flex flex-wrap items-end gap-3"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (categoryBusy || !categoryName.trim()) return
+              const data = new FormData()
+              data.set("name", categoryName)
+              if (categoryEditing) data.set("id", categoryEditing.id)
+              setCategoryBusy(true)
+              setMessage(undefined)
+              startTransition(async () => {
+                try {
+                  const result = categoryEditing
+                    ? await updateCategoryAction(data)
+                    : await addCategoryAction({}, data)
+                  if (result.error) setMessage({ kind: "error", text: result.error })
+                  else {
+                    setMessage({ kind: "success", text: result.success ?? "Category saved." })
+                    setCategoryName("")
+                    setCategoryEditing(null)
+                    setCategoryFormOpen(false)
+                    router.refresh()
+                  }
+                } catch {
+                  setMessage({ kind: "error", text: "Couldn’t save the category. Check your connection and try again." })
+                } finally {
+                  setCategoryBusy(false)
                 }
-              } catch {
-                setMessage({ kind: "error", text: "Couldn’t add the category. Check your connection and try again." })
-              } finally {
-                setCategoryBusy(false)
-              }
-            })
-          }}
-        >
-          <label className="min-w-60 flex-1">
-            <span className="text-sm font-semibold">Category name</span>
-            <input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Office supplies" className={`${filterClass} mt-2 w-full`} />
-          </label>
-          <button type="submit" disabled={categoryBusy || categoryName.trim().length < 2} className={`${primaryButtonClass} px-5 py-3 text-sm`}>{categoryBusy ? "Adding…" : "Add category"}</button>
-          <button type="button" onClick={() => { setCategoryFormOpen(false); setCategoryName("") }} disabled={categoryBusy} className={secondaryButton}>Cancel</button>
-        </form>
+              })
+            }}
+          >
+            <label className="min-w-60 flex-1">
+              <span className="text-sm font-semibold">Category name</span>
+              <input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Office supplies" className={`${filterClass} mt-2 w-full`} />
+            </label>
+            <button type="submit" disabled={categoryBusy || categoryName.trim().length < 2} className={`${primaryButtonClass} px-5 py-3 text-sm`}>{categoryBusy ? "Saving…" : categoryEditing ? "Save category" : "Add category"}</button>
+            <button type="button" onClick={() => { setCategoryFormOpen(false); setCategoryEditing(null); setCategoryName("") }} disabled={categoryBusy} className={secondaryButton}>Cancel</button>
+          </form>
+
+          <div className="mt-5 space-y-2">
+            {categories.map((item) => (
+              <div key={item.id || item.name} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#173c2a]/10 px-4 py-3">
+                <span className="text-sm font-semibold">{item.name}</span>
+                {item.id ? (
+                  <div className="flex gap-2">
+                    <button type="button" disabled={categoryBusy} onClick={() => { setCategoryEditing(item); setCategoryName(item.name); setCategoryFormOpen(true) }} className={secondaryButton}>Edit</button>
+                    <button type="button" disabled={categoryBusy} onClick={() => setCategoryDeleteId(categoryDeleteId === item.id ? null : item.id)} className="rounded-full px-3 py-2 text-xs font-semibold text-[#9d443e] hover:bg-red-50">Delete</button>
+                  </div>
+                ) : (
+                  <span className="text-xs text-[#79847e]">Run Supabase setup to enable editing</span>
+                )}
+                {categoryDeleteId === item.id && (
+                  <div className="w-full rounded-xl border border-red-100 bg-red-50 px-4 py-3">
+                    <p className="text-sm font-semibold text-red-900">Delete {item.name}?</p>
+                    <p className="mt-1 text-xs leading-5 text-red-800">You cannot delete a category that is used by one or more products.</p>
+                    <div className="mt-3 flex gap-2">
+                      <button type="button" disabled={categoryBusy} onClick={() => {
+                        const data = new FormData()
+                        data.set("id", item.id)
+                        setCategoryBusy(true)
+                        setMessage(undefined)
+                        startTransition(async () => {
+                          try {
+                            const result = await deleteCategoryAction(data)
+                            if (result.error) setMessage({ kind: "error", text: result.error })
+                            else {
+                              setMessage({ kind: "success", text: result.success ?? "Category deleted." })
+                              setCategoryDeleteId(null)
+                              router.refresh()
+                            }
+                          } catch {
+                            setMessage({ kind: "error", text: "Couldn’t delete the category. Check your connection and try again." })
+                          } finally {
+                            setCategoryBusy(false)
+                          }
+                        })
+                      }} className="rounded-full bg-red-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{categoryBusy ? "Deleting…" : "Yes, delete"}</button>
+                      <button type="button" disabled={categoryBusy} onClick={() => setCategoryDeleteId(null)} className={secondaryButton}>Cancel</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {!loadError && <dl className="mb-7 flex flex-wrap gap-x-7 gap-y-3 rounded-2xl border border-[#173c2a]/10 bg-white px-5 py-4 text-sm">
@@ -192,7 +247,7 @@ export function ProductManager({ products, categories, email, loadError }: Props
             <h2 id="catalogue-list-heading" className="sr-only">Product catalogue</h2>
             <div className="mb-5 grid gap-3 sm:grid-cols-[minmax(140px,1fr)_auto_auto]">
               <label className="min-w-0"><span className="sr-only">Search products</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products…" className={`${filterClass} w-full`} /></label>
-              <label><span className="sr-only">Filter by category</span><select value={category} onChange={(event) => setCategory(event.target.value)} className={`${filterClass} w-full`}><option value="All">All categories</option>{categories.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label><span className="sr-only">Filter by category</span><select value={category} onChange={(event) => setCategory(event.target.value)} className={`${filterClass} w-full`}><option value="All">All categories</option>{categories.map((item) => <option key={item.id || item.name} value={item.name}>{item.name}</option>)}</select></label>
               <label><span className="sr-only">Filter by visibility</span><select value={visibility} onChange={(event) => setVisibility(event.target.value)} className={`${filterClass} w-full`}><option value="All">All statuses</option><option>Published</option><option>Hidden</option></select></label>
             </div>
             <p className="mb-3 text-xs text-[#79847e]">{visibleProducts.length} {visibleProducts.length === 1 ? "product" : "products"}{visibleProducts.length !== products.length ? ` of ${products.length}` : ""} · ordered as shown in the shop</p>

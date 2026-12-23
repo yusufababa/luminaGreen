@@ -54,6 +54,8 @@ alter table public.catalog_categories enable row level security;
 revoke all on public.catalog_categories from public, anon, authenticated;
 grant select on public.catalog_categories to anon;
 grant select, insert, update, delete on public.catalog_categories to authenticated;
+create unique index if not exists catalog_categories_name_lower_unique
+  on public.catalog_categories (lower(btrim(name)));
 
 alter table public.products drop constraint if exists products_category_check;
 alter table public.products

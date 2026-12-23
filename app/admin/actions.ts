@@ -75,6 +75,86 @@ export async function addCategoryAction(_previous: ActionResult, formData: FormD
   }
 }
 
+export async function updateCategoryAction(formData: FormData): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireAdministrator()
+    const id = requireId(text(formData, "id"))
+    const name = text(formData, "name")
+    if (name.length < 2 || name.length > 60) {
+      throw new AdminActionError("Use a category name between 2 and 60 characters.")
+    }
+    const { data: existingCategory, error: existingError } = await supabase
+      .from("catalog_categories")
+      .select("name")
+      .eq("id", id)
+      .maybeSingle()
+    if (existingError || !existingCategory) {
+      throw new AdminActionError("This category could not be found. Refresh and try again.")
+    }
+    if (existingCategory.name !== name) {
+      const { data: duplicate } = await supabase
+        .from("catalog_categories")
+        .select("id")
+        .ilike("name", name)
+        .neq("id", id)
+        .maybeSingle()
+      if (duplicate) throw new AdminActionError("That category already exists.")
+    }
+
+    const { error: updateError } = await supabase
+      .from("catalog_categories")
+      .update({ name })
+      .eq("id", id)
+    if (updateError) throw new AdminActionError("The category could not be updated. Refresh and try again.")
+
+    if (existingCategory.name !== name) {
+      const { error: productUpdateError } = await supabase
+        .from("products")
+        .update({ category: name })
+        .eq("category", existingCategory.name)
+      if (productUpdateError) {
+        throw new AdminActionError("The category name changed, but product labels could not be updated. Refresh and try again.")
+      }
+    }
+    refreshCatalog()
+    return { success: `Category renamed to ${name}.` }
+  } catch (error) {
+    return actionError(error)
+  }
+}
+
+export async function deleteCategoryAction(formData: FormData): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireAdministrator()
+    const id = requireId(text(formData, "id"))
+    const { data: category, error: categoryError } = await supabase
+      .from("catalog_categories")
+      .select("name")
+      .eq("id", id)
+      .maybeSingle()
+    if (categoryError || !category) {
+      throw new AdminActionError("This category could not be found. Refresh and try again.")
+    }
+    const { count, error: countError } = await supabase
+      .from("products")
+      .select("id", { count: "exact", head: true })
+      .eq("category", category.name)
+    if (countError) throw new AdminActionError("We could not check whether this category is in use.")
+    if ((count ?? 0) > 0) {
+      throw new AdminActionError(`Cannot delete ${category.name} because ${count} ${count === 1 ? "product uses" : "products use"} it. Move or delete those products first.`)
+    }
+    const { error } = await supabase
+      .from("catalog_categories")
+      .delete()
+      .eq("id", id)
+    if (error) throw new AdminActionError("The category could not be deleted. Refresh and try again.")
+    refreshCatalog()
+    return { success: `${category.name} was deleted.` }
+  } catch (error) {
+    return actionError(error)
+  }
+}
+
 export async function loginAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   if (!isSupabaseConfigured()) return { error: "Add your Supabase project URL and publishable key to the environment first." }
   const email = text(formData, "email")

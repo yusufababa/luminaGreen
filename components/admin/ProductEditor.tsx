@@ -5,13 +5,13 @@ import { useEffect, useRef, useState, useTransition } from "react"
 
 import { saveProductAction } from "@/app/admin/actions"
 import { primaryButtonClass } from "@/lib/buttonStyles"
-import { type Product } from "@/lib/products"
+import { type CatalogCategory, type Product } from "@/lib/products"
 
 const fieldClass = "mt-2 w-full rounded-xl border border-[#173c2a]/15 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[#248252] focus:ring-2 focus:ring-[#248252]/15 disabled:bg-[#f3f4f5]"
 
 type Props = {
   product?: Product
-  categories: string[]
+  categories: CatalogCategory[]
   nextOrder: number
   onCancel: () => void
   onDirty: () => void
@@ -89,8 +89,8 @@ export function ProductEditor({ product: initialProduct, categories, nextOrder, 
           <p id="order-help" className="-mt-3 text-xs leading-5 text-[#79847e]">Lower display numbers appear first in the shop.</p>
           <div>
             <label htmlFor="product-category" className="text-sm font-semibold">Category</label>
-            <select id="product-category" name="category" required defaultValue={product?.category ?? categories[0]} className={fieldClass}>
-              {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+            <select id="product-category" name="category" required defaultValue={product?.category ?? categories[0]?.name} className={fieldClass}>
+              {categories.map((category) => <option key={category.id || category.name} value={category.name}>{category.name}</option>)}
             </select>
           </div>
           <div>

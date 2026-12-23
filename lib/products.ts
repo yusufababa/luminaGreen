@@ -2,6 +2,12 @@ export const PRODUCT_CATEGORIES = ["Cleaning", "Waste & bins", "Safety"] as cons
 
 export type ProductCategory = string
 
+export type CatalogCategory = {
+  id: string
+  name: string
+  sort_order: number
+}
+
 export type Product = {
   id: string
   name: string

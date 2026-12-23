@@ -36,12 +36,12 @@ export default async function AdminPage() {
 
   const { data: categoryRows } = await context.supabase
     .from("catalog_categories")
-    .select("name")
+    .select("id,name,sort_order")
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true })
   const categories = categoryRows?.length
-    ? categoryRows.map((row) => row.name)
-    : [...PRODUCT_CATEGORIES]
+    ? categoryRows.map((row) => ({ id: row.id, name: row.name, sort_order: row.sort_order }))
+    : PRODUCT_CATEGORIES.map((name, index) => ({ id: "", name, sort_order: index * 10 }))
 
   return <ProductManager products={(data ?? []) as Product[]} categories={categories} email={context.user.email ?? "Administrator"} loadError={error ? "We couldn’t load your products. Check the Supabase setup and connection, then try again." : undefined} />
 }
